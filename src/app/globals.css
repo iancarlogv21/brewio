@@ -1,1 +1,118 @@
-@import "tailwindcss";
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display-face), ui-serif, Georgia, serif;
+
+  --color-espresso: #1f1410;
+  --color-roast: #3b2418;
+  --color-mocha: #6b4430;
+  --color-latte: #a9805f;
+  --color-caramel: #d4813f;
+  --color-caramel-dark: #b5652a;
+  --color-honey: #f2c27b;
+  --color-oat: #f1e7da;
+  --color-crema: #fbf6ef;
+  --color-foam: #fffdf9;
+  --color-matcha: #3f7d58;
+  --color-matcha-soft: #e3f0e6;
+
+  --shadow-soft: 0 1px 2px rgb(31 20 16 / 0.04), 0 8px 24px -12px rgb(31 20 16 / 0.18);
+  --shadow-lift: 0 2px 4px rgb(31 20 16 / 0.06), 0 22px 48px -18px rgb(31 20 16 / 0.35);
+
+  --animate-sheet-up: sheet-up 0.32s cubic-bezier(0.2, 0.9, 0.25, 1);
+  --animate-fade-in: fade-in 0.2s ease-out;
+  --animate-pop: pop 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.4);
+  --animate-steam: steam 2.4s ease-in-out infinite;
+
+  @keyframes sheet-up {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes pop {
+    0% { transform: scale(0.85); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes steam {
+    0% { transform: translateY(4px) scaleX(1); opacity: 0; }
+    40% { opacity: 0.8; }
+    100% { transform: translateY(-14px) scaleX(1.3); opacity: 0; }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  body {
+    background: var(--color-crema);
+    color: var(--color-espresso);
+  }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-caramel);
+    outline-offset: 2px;
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
+}
+
+@utility grain {
+  background-image: radial-gradient(rgb(255 255 255 / 0.06) 1px, transparent 1px);
+  background-size: 4px 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
+
+@layer components {
+  /* 16px font keeps iOS Safari from zooming into fields. */
+  .input {
+    height: 3rem;
+    width: 100%;
+    border-radius: 1rem;
+    border: 1px solid var(--color-oat);
+    background: white;
+    padding: 0 1rem;
+    font-size: 16px;
+    color: var(--color-espresso);
+    transition: border-color 0.15s;
+  }
+  .input::placeholder {
+    color: var(--color-latte);
+  }
+  .input:focus {
+    outline: none;
+    border-color: var(--color-caramel);
+    box-shadow: 0 0 0 3px rgb(212 129 63 / 0.15);
+  }
+}

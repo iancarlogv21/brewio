@@ -1,36 +1,35 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Brewio: order-ahead café + POS
 
-## Getting Started
+One Next.js app with two sides:
 
-First, run the development server:
+| Route | Who | What |
+|---|---|---|
+| `/` | Customers | Scan the QR code or open the link, customize drinks (size, sweetness, add-ons, notes), and place a pickup order. Payment is at the counter. |
+| `/order/[id]` | Customers | Live order tracker. It updates on its own and chimes/vibrates when the order is ready. Also shows the customer's loyalty beans. |
+| `/pos` | Cashier / barista | Staff PIN login, then four tabs: **Register** (walk-in orders, cash change calculator, GCash/Card, beans redemption), **Queue** (online and walk-in orders together: New → Preparing → Ready → Claimed), **Stock** (restock or mark items sold out), **Sales** (today's numbers). |
+| `/pos/qr` | Staff | Printable QR poster that points customers to the menu. |
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev          # listens on 0.0.0.0:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+To let phones on the shop Wi-Fi order, open `http://<this-computer's-LAN-IP>:3000`, for example `http://192.168.1.5:3000`.
+Open `/pos/qr` from that address before printing, so the QR code points to a URL that phones can reach.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Settings (environment variables)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Default | Purpose |
+|---|---|---|
+| `STAFF_PIN` | `1234` | PIN for `/pos`. **Change it before going live.** |
+| `STAFF_SECRET` | built-in | Secret used to sign the staff session cookie. Set a long random value in production. |
+| `PUBLIC_URL` | request host | Base URL encoded in the QR poster once deployed, for example `https://order.brewio.ph` |
 
-## Learn More
+## Data
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- SQLite file at `prisma/dev.db`, accessed with `node:sqlite` (see `src/lib/db.ts`). New columns are added automatically on startup.
+- `node setup-db.mjs` re-seeds the menu and **clears all orders**.
+- Prices are always recalculated on the server from `src/lib/menu.ts`, which holds the sizes, add-ons, and loyalty rules. Stock is checked and deducted when an order is placed, and returned if the order is cancelled.
+- Loyalty ("beans"): customers earn 1 bean per ₱20 spent. Cashiers can redeem 50 beans for ₱50 off at the register.

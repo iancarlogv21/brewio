@@ -17,11 +17,24 @@ model Product {
   orderItems  OrderItem[]
 }
 
+// The app talks to SQLite directly (node:sqlite, see src/lib/db.ts), which also
+// migrates these columns in place. This schema documents the shape.
 model Order {
   id            String      @id @default(cuid())
-  total         Float
+  orderNo       Int?        // daily pickup number
+  customerName  String?
   customerPhone String?
+  status        String      @default("NEW") // NEW | PREPARING | READY | CLAIMED | CANCELLED
+  source        String      @default("WALKIN") // ONLINE | WALKIN
+  paymentMethod String      @default("CASH") // COUNTER | CASH | GCASH | CARD
+  paid          Int         @default(1)
+  subtotal      Float?
+  discount      Float       @default(0)
+  total         Float
+  beansEarned   Int         @default(0)
+  note          String?
   createdAt     DateTime    @default(now())
+  updatedAt     String?
   items         OrderItem[]
 }
 
@@ -33,7 +46,11 @@ model OrderItem {
   product   Product  @relation(fields: [productId], references: [id])
   quantity  Int
   size      String   @default("Regular")
-  addons    String?  
+  addons    String?
+  name      String?  // snapshot at time of sale
+  unitPrice Float?
+  sugar     String?
+  note      String?
 }
 
 model Loyalty {
