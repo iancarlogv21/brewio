@@ -24,6 +24,7 @@
   --animate-fade-in: fade-in 0.2s ease-out;
   --animate-pop: pop 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.4);
   --animate-steam: steam 2.4s ease-in-out infinite;
+  --animate-marquee: marquee 38s linear infinite;
 
   @keyframes sheet-up {
     from { transform: translateY(100%); }
@@ -36,6 +37,10 @@
   @keyframes pop {
     0% { transform: scale(0.85); opacity: 0; }
     100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
   }
   @keyframes steam {
     0% { transform: translateY(4px) scaleX(1); opacity: 0; }

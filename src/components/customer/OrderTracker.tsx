@@ -60,7 +60,7 @@ export default function OrderTracker({ initial, initialBeans }: { initial: Order
       <div className={`grain relative overflow-hidden pb-24 pt-5 text-white transition-colors duration-700 ${ready ? 'bg-matcha' : cancelled ? 'bg-stone-600' : 'bg-espresso'}`}>
         <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-caramel/30 blur-3xl" />
         <div className="relative mx-auto flex max-w-lg items-center justify-between px-5">
-          <Link href="/" className="flex items-center gap-2 text-sm font-semibold text-white/80 hover:text-white">
+          <Link href="/menu" className="flex items-center gap-2 text-sm font-semibold text-white/80 hover:text-white">
             ← Menu
           </Link>
           <span className="font-display text-lg font-semibold">Brewio</span>
@@ -190,7 +190,7 @@ export default function OrderTracker({ initial, initialBeans }: { initial: Order
         )}
 
         <Link
-          href="/"
+          href="/menu"
           className="flex h-12 items-center justify-center rounded-full bg-white text-sm font-bold text-roast shadow-soft ring-1 ring-oat hover:bg-oat/40"
         >
           Order something else

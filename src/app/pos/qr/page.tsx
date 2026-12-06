@@ -10,7 +10,7 @@ export default async function QRPoster() {
   if (!(await isStaff())) return <PinLogin demoPin={demoPin()} />
   const h = await headers()
   const host = process.env.PUBLIC_URL?.replace(/\/$/, '') ?? `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('host')}`
-  const url = `${host}/`
+  const url = `${host}/menu`
   const svg = await QRCode.toString(url, { type: 'svg', margin: 0, color: { dark: '#1f1410', light: '#00000000' }, errorCorrectionLevel: 'M' })
 
   return (

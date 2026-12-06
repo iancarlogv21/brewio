@@ -137,7 +137,7 @@ export default function POSApp({
               Reset demo
             </button>
           )}
-          <Link href="/" className="hidden h-9 items-center rounded-full bg-white/10 px-3 text-xs font-semibold hover:bg-white/20 sm:flex">
+          <Link href="/menu" className="hidden h-9 items-center rounded-full bg-white/10 px-3 text-xs font-semibold hover:bg-white/20 sm:flex">
             Menu
           </Link>
           <form action={staffLogout}>

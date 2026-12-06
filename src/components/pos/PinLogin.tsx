@@ -64,7 +64,7 @@ export default function PinLogin({ demoPin = null }: { demoPin?: string | null }
             {pending ? '…' : 'Open'}
           </button>
         </div>
-        <Link href="/" className="mt-8 inline-block text-xs text-white/40 hover:text-white/70">← Customer menu</Link>
+        <Link href="/menu" className="mt-8 inline-block text-xs text-white/40 hover:text-white/70">← Customer menu</Link>
       </form>
     </main>
   )

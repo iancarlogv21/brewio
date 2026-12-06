@@ -328,30 +328,24 @@ function Hero() {
   return (
     <header className="grain relative overflow-hidden bg-espresso text-white">
       <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-caramel/30 blur-3xl" />
-      <div className="absolute -bottom-32 left-10 h-64 w-64 rounded-full bg-mocha/50 blur-3xl" />
-      <div className="relative mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pb-16 sm:pt-8">
+      <div className="relative mx-auto max-w-7xl px-4 pb-12 pt-5 sm:px-6 sm:pb-14 sm:pt-6">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+          <Link href="/" className="flex items-center gap-2.5" aria-label="Brewio home">
             <span className="relative grid h-10 w-10 place-items-center rounded-2xl bg-caramel text-espresso">
               <CupIcon className="h-6" />
             </span>
             <span className="font-display text-2xl font-semibold tracking-tight">Brewio</span>
-          </div>
+          </Link>
           <span className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold ring-1 ring-white/15">
             <span className="h-2 w-2 rounded-full bg-emerald-400" /> Open · 7AM–10PM
           </span>
         </div>
-        <div className="mt-10 max-w-xl sm:mt-14">
+        <div className="mt-8 sm:mt-10">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-honey">San Fernando · Pickup</p>
-          <h1 className="mt-3 font-display text-[2.6rem] font-semibold leading-[1.02] tracking-tight sm:text-6xl">
-            Order ahead.
-            <br />
-            <span className="italic text-honey">Skip the line.</span>
+          <h1 className="mt-2 font-display text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
+            What are you <span className="italic text-honey">craving?</span>
           </h1>
-          <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/75">
-            Handcrafted coffee, thick frappes, cakes and all-day rice meals. Build it your way, we’ll call your number when it’s ready.
-          </p>
-          <div className="mt-6 flex flex-wrap gap-2 text-xs font-semibold">
+          <div className="mt-5 flex flex-wrap gap-2 text-xs font-semibold">
             <span className="rounded-full bg-white/10 px-3 py-1.5 ring-1 ring-white/15">⏱ Ready in ~10 min</span>
             <span className="rounded-full bg-white/10 px-3 py-1.5 ring-1 ring-white/15">💵 Pay at pickup · Cash / GCash</span>
             <span className="rounded-full bg-white/10 px-3 py-1.5 ring-1 ring-white/15">🫘 Earn beans every order</span>
