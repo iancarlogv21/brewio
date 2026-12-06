@@ -50,7 +50,7 @@ const NO_RECENT: RecentOrder[] = []
 const NO_PROFILE: { name?: string; phone?: string } = {}
 const PAGE_OPENED_AT = typeof window === 'undefined' ? 0 : Date.now()
 
-export default function CustomerMenu({ products }: { products: MenuProduct[] }) {
+export default function CustomerMenu({ products, demo = false }: { products: MenuProduct[]; demo?: boolean }) {
   const router = useRouter()
   const cart = useCart('brewio:bag')
   const [selected, setSelected] = useState<MenuProduct | null>(null)
@@ -138,6 +138,14 @@ export default function CustomerMenu({ products }: { products: MenuProduct[] }) 
 
   return (
     <div className="min-h-dvh pb-28 lg:pb-0">
+      {demo && (
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-honey px-4 py-2 text-center text-xs font-semibold text-espresso">
+          <span>☕ Portfolio demo: orders are not real, nothing is charged.</span>
+          <Link href="/pos" className="rounded-full bg-espresso px-2.5 py-0.5 text-white hover:bg-roast">
+            Open the staff POS →
+          </Link>
+        </div>
+      )}
       <Hero />
 
       {recent && (
@@ -259,7 +267,7 @@ export default function CustomerMenu({ products }: { products: MenuProduct[] }) 
         {/* Desktop bag */}
         <aside className="hidden lg:block">
           <div className="sticky top-4 mt-4 max-h-[calc(100dvh-2rem)] overflow-hidden rounded-[28px] bg-foam shadow-lift ring-1 ring-oat">
-            <Bag cart={cart} products={products} onAddSuggestion={quickAdd} onPlaced={(o) => router.push(`/order/${o.id}`)} />
+            <Bag cart={cart} products={products} demo={demo} onAddSuggestion={quickAdd} onPlaced={(o) => router.push(`/order/${o.id}`)} />
           </div>
         </aside>
       </div>
@@ -286,6 +294,7 @@ export default function CustomerMenu({ products }: { products: MenuProduct[] }) 
             <Bag
               cart={cart}
               products={products}
+              demo={demo}
               onAddSuggestion={quickAdd}
               onClose={() => setBagOpen(false)}
               onPlaced={(o) => router.push(`/order/${o.id}`)}
@@ -400,12 +409,14 @@ function ProductCard({
 function Bag({
   cart,
   products,
+  demo,
   onAddSuggestion,
   onClose,
   onPlaced,
 }: {
   cart: ReturnType<typeof useCart>
   products: MenuProduct[]
+  demo: boolean
   onAddSuggestion: (p: Product) => void
   onClose?: () => void
   onPlaced: (o: { id: string; orderNo: number }) => void
@@ -536,13 +547,13 @@ function Bag({
               <Field label="Name for pickup" required>
                 <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="e.g. Bea" autoComplete="given-name" className="input" />
               </Field>
-              <Field label="Mobile number" hint="Optional — earn beans">
+              <Field label="Mobile number" hint={demo ? 'Demo: any 11 digits work' : 'Optional — earn beans'}>
                 <input
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   inputMode="tel"
                   autoComplete="tel"
-                  placeholder="0917 123 4567"
+                  placeholder={demo ? '0900 000 0000' : '0917 123 4567'}
                   className="input"
                 />
               </Field>

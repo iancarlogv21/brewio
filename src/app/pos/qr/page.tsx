@@ -1,13 +1,13 @@
 import { headers } from 'next/headers'
 import QRCode from 'qrcode'
-import { isStaff } from '../../../lib/auth'
+import { demoPin, isStaff } from '../../../lib/auth'
 import PinLogin from '../../../components/pos/PinLogin'
 import PrintButton from '../../../components/pos/PrintButton'
 
 export const metadata = { title: 'Brewio — Order QR' }
 
 export default async function QRPoster() {
-  if (!(await isStaff())) return <PinLogin />
+  if (!(await isStaff())) return <PinLogin demoPin={demoPin()} />
   const h = await headers()
   const host = process.env.PUBLIC_URL?.replace(/\/$/, '') ?? `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('host')}`
   const url = `${host}/`

@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -40,8 +41,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# database (uncomment if you don't want to track local db changes)
-# /prisma/dev.db
+# local database (holds real orders and phone numbers; never commit it)
+/prisma/dev.db
 # sqlite write-ahead log
 /prisma/dev.db-wal
 /prisma/dev.db-shm

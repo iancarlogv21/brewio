@@ -1,35 +1,40 @@
-import { DatabaseSync } from 'node:sqlite'
+// Seeds the Brewio menu and clears all orders and loyalty data.
+//   Local file:  node setup-db.mjs
+//   Turso:       node --env-file=.env.local setup-db.mjs   (with TURSO_DATABASE_URL / TURSO_AUTH_TOKEN set)
+import { createClient } from '@libsql/client'
 import path from 'path'
 import fs from 'fs'
 
-const dbPath = path.join(process.cwd(), 'prisma', 'dev.db')
-const dbDir = path.dirname(dbPath)
-
-if (!fs.existsSync(dbDir)) {
-  fs.mkdirSync(dbDir, { recursive: true })
+const remote = process.env.TURSO_DATABASE_URL
+let db
+if (remote) {
+  db = createClient({ url: remote, authToken: process.env.TURSO_AUTH_TOKEN })
+} else {
+  const file = path.join(process.cwd(), 'prisma', 'dev.db')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  db = createClient({ url: 'file:' + file.split(path.sep).join('/') })
 }
 
-const db = new DatabaseSync(dbPath)
-
-// Tables (and newer columns) are created by src/lib/db.ts on first request;
-// mirror the essentials here so the seed can run on a fresh checkout.
-db.exec(`
-  CREATE TABLE IF NOT EXISTS Product (id TEXT PRIMARY KEY, name TEXT NOT NULL, price REAL NOT NULL,
-    category TEXT NOT NULL, stock INTEGER NOT NULL, image TEXT);
-  CREATE TABLE IF NOT EXISTS "Order" (id TEXT PRIMARY KEY, total REAL NOT NULL, customerPhone TEXT,
-    createdAt DATETIME DEFAULT CURRENT_TIMESTAMP);
-  CREATE TABLE IF NOT EXISTS OrderItem (id TEXT PRIMARY KEY, orderId TEXT NOT NULL, productId TEXT NOT NULL,
-    quantity INTEGER NOT NULL, size TEXT NOT NULL DEFAULT 'Regular', addons TEXT);
-  CREATE TABLE IF NOT EXISTS Loyalty (id TEXT PRIMARY KEY, phone TEXT UNIQUE NOT NULL, name TEXT, points INTEGER DEFAULT 0);
-`)
-
-db.exec(`
-  PRAGMA foreign_keys = OFF;
-  DELETE FROM OrderItem;
-  DELETE FROM "Order";
-  DELETE FROM Product;
-  PRAGMA foreign_keys = ON;
-`)
+await db.batch(
+  [
+    `CREATE TABLE IF NOT EXISTS Product (id TEXT PRIMARY KEY, name TEXT NOT NULL, price REAL NOT NULL,
+      category TEXT NOT NULL, stock INTEGER NOT NULL DEFAULT 100, image TEXT)`,
+    `CREATE TABLE IF NOT EXISTS "Order" (id TEXT PRIMARY KEY, orderNo INTEGER, total REAL NOT NULL,
+      subtotal REAL, discount REAL NOT NULL DEFAULT 0, customerName TEXT, customerPhone TEXT,
+      status TEXT NOT NULL DEFAULT 'NEW', source TEXT NOT NULL DEFAULT 'WALKIN',
+      paymentMethod TEXT NOT NULL DEFAULT 'CASH', paid INTEGER NOT NULL DEFAULT 1,
+      beansEarned INTEGER NOT NULL DEFAULT 0, note TEXT, createdAt DATETIME DEFAULT CURRENT_TIMESTAMP, updatedAt TEXT)`,
+    `CREATE TABLE IF NOT EXISTS OrderItem (id TEXT PRIMARY KEY, orderId TEXT NOT NULL, productId TEXT NOT NULL,
+      quantity INTEGER NOT NULL, size TEXT NOT NULL DEFAULT 'Regular', addons TEXT, name TEXT, unitPrice REAL,
+      sugar TEXT, note TEXT)`,
+    `CREATE TABLE IF NOT EXISTS Loyalty (id TEXT PRIMARY KEY, phone TEXT UNIQUE NOT NULL, name TEXT, points INTEGER DEFAULT 0)`,
+    'DELETE FROM OrderItem',
+    'DELETE FROM "Order"',
+    'DELETE FROM Loyalty',
+    'DELETE FROM Product',
+  ],
+  'write'
+)
 
 const products = [
   // Appetizers & Salads
@@ -116,13 +121,13 @@ const products = [
   { id: '67', name: 'Lemonade', price: 110, category: 'Other Drinks', stock: 50, image: 'https://images.unsplash.com/photo-1621263764928-df1444c5e859?auto=format&fit=crop&w=500&q=80' },
 ]
 
-const insertProduct = db.prepare(`
-  INSERT INTO Product (id, name, price, category, stock, image)
-  VALUES (?, ?, ?, ?, ?, ?)
-`)
+await db.batch(
+  products.map((p) => ({
+    sql: 'INSERT INTO Product (id, name, price, category, stock, image) VALUES (?, ?, ?, ?, ?, ?)',
+    args: [p.id, p.name, p.price, p.category, p.stock, p.image],
+  })),
+  'write'
+)
 
-for (const p of products) {
-  insertProduct.run(p.id, p.name, p.price, p.category, p.stock, p.image)
-}
-
-console.log('Brewio menu re-seeded (orders cleared).')
+console.log(`Brewio menu seeded (${products.length} items) on ${remote ? 'Turso' : 'local file'}. Orders and loyalty cleared.`)
+db.close()

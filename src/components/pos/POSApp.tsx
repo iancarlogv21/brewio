@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePersistent } from '../usePersistent'
-import { staffLogout } from '../../app/actions'
+import { resetDemo, staffLogout } from '../../app/actions'
 import { CupIcon } from '../ProductImage'
 import { chime } from '../chime'
 import Register from './Register'
@@ -22,7 +22,15 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'sales', label: 'Sales', icon: <path d="M5 19V11M12 19V5M19 19v-6" /> },
 ]
 
-export default function POSApp({ products: initialProducts, initialQueue }: { products: MenuProduct[]; initialQueue: OrderView[] }) {
+export default function POSApp({
+  products: initialProducts,
+  initialQueue,
+  demo = false,
+}: {
+  products: MenuProduct[]
+  initialQueue: OrderView[]
+  demo?: boolean
+}) {
   const [tab, setTab] = usePersistent<Tab>('brewio:pos-tab', 'queue')
   const [orders, setOrders] = useState(initialQueue)
   const [products, setProducts] = useState(initialProducts)
@@ -116,6 +124,21 @@ export default function POSApp({ products: initialProducts, initialQueue }: { pr
           </button>
           <Link href="/pos/qr" className="hidden h-9 items-center rounded-full bg-white/10 px-3 text-xs font-semibold hover:bg-white/20 sm:flex">
             QR poster
+          </Link>
+          {demo && (
+            <button
+              onClick={async () => {
+                if (!window.confirm('Reset the demo? This clears all orders and restocks the menu.')) return
+                await resetDemo()
+                await Promise.all([refreshQueue(), refreshProducts()])
+              }}
+              className="h-9 rounded-full bg-honey px-3 text-xs font-bold text-espresso hover:brightness-105"
+            >
+              Reset demo
+            </button>
+          )}
+          <Link href="/" className="hidden h-9 items-center rounded-full bg-white/10 px-3 text-xs font-semibold hover:bg-white/20 sm:flex">
+            Menu
           </Link>
           <form action={staffLogout}>
             <button className="h-9 rounded-full bg-white/10 px-3 text-xs font-semibold hover:bg-white/20">Lock</button>

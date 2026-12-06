@@ -1,5 +1,5 @@
 import 'server-only'
-import { db } from './db'
+import { SHOP_TIME, db } from './db'
 import { parseDbDate, type OrderView, type OrderItemView, type Product } from './menu'
 
 interface OrderRow {
@@ -34,13 +34,11 @@ interface ItemRow {
   productPrice: number | null
 }
 
-export function getProducts(): (Product & { sold: number })[] {
-  const rows = db
-    .prepare(
-      `SELECT p.*, COALESCE((SELECT SUM(oi.quantity) FROM OrderItem oi WHERE oi.productId = p.id), 0) AS sold
-       FROM Product p ORDER BY CAST(p.id AS INTEGER), p.name`
-    )
-    .all() as (Product & { sold: number })[]
+export async function getProducts(): Promise<(Product & { sold: number })[]> {
+  const rows = await (await db()).all<Product & { sold: number }>(
+    `SELECT p.*, COALESCE((SELECT SUM(oi.quantity) FROM OrderItem oi WHERE oi.productId = p.id), 0) AS sold
+     FROM Product p ORDER BY CAST(p.id AS INTEGER), p.name`
+  )
   return rows.map((p) => ({
     id: String(p.id),
     name: String(p.name),
@@ -84,16 +82,15 @@ function toView(o: OrderRow, items: ItemRow[]): OrderView {
   }
 }
 
-function loadItems(orderIds: string[]) {
+async function loadItems(orderIds: string[]) {
   if (orderIds.length === 0) return new Map<string, ItemRow[]>()
   const placeholders = orderIds.map(() => '?').join(',')
-  const rows = db
-    .prepare(
-      `SELECT oi.*, p.name AS productName, p.price AS productPrice
-       FROM OrderItem oi LEFT JOIN Product p ON p.id = oi.productId
-       WHERE oi.orderId IN (${placeholders}) ORDER BY oi.rowid`
-    )
-    .all(...orderIds) as ItemRow[]
+  const rows = await (await db()).all<ItemRow>(
+    `SELECT oi.*, p.name AS productName, p.price AS productPrice
+     FROM OrderItem oi LEFT JOIN Product p ON p.id = oi.productId
+     WHERE oi.orderId IN (${placeholders}) ORDER BY oi.rowid`,
+    orderIds
+  )
   const map = new Map<string, ItemRow[]>()
   for (const r of rows) {
     const list = map.get(r.orderId) ?? []
@@ -103,77 +100,66 @@ function loadItems(orderIds: string[]) {
   return map
 }
 
-export function getOrder(id: string): OrderView | null {
-  const row = db.prepare('SELECT * FROM "Order" WHERE id = ?').get(id) as OrderRow | undefined
+export async function getOrder(id: string): Promise<OrderView | null> {
+  const row = await (await db()).get<OrderRow>('SELECT * FROM "Order" WHERE id = ?', [id])
   if (!row) return null
-  return toView(row, loadItems([id]).get(id) ?? [])
+  return toView(row, (await loadItems([id])).get(id) ?? [])
 }
 
-export function getLoyalty(phone: string) {
-  return db.prepare('SELECT name, points FROM Loyalty WHERE phone = ?').get(phone) as
-    | { name: string | null; points: number }
-    | undefined
+export async function getLoyalty(phone: string) {
+  return (await db()).get<{ name: string | null; points: number }>('SELECT name, points FROM Loyalty WHERE phone = ?', [phone])
 }
 
 /** Active orders plus the most recently claimed/cancelled ones, for the barista queue. */
-export function getQueue(): OrderView[] {
-  const active = db
-    .prepare(
-      `SELECT * FROM "Order" WHERE status IN ('NEW','PREPARING','READY') ORDER BY createdAt ASC`
-    )
-    .all() as OrderRow[]
-  const done = db
-    .prepare(
-      `SELECT * FROM "Order" WHERE status IN ('CLAIMED','CANCELLED')
-         AND createdAt >= datetime('now','-18 hours') AND orderNo IS NOT NULL
-       ORDER BY COALESCE(updatedAt, createdAt) DESC LIMIT 15`
-    )
-    .all() as OrderRow[]
+export async function getQueue(): Promise<OrderView[]> {
+  const d = await db()
+  const active = await d.all<OrderRow>(
+    `SELECT * FROM "Order" WHERE status IN ('NEW','PREPARING','READY') ORDER BY createdAt ASC`
+  )
+  const done = await d.all<OrderRow>(
+    `SELECT * FROM "Order" WHERE status IN ('CLAIMED','CANCELLED')
+       AND datetime(createdAt) >= datetime('now','-18 hours') AND orderNo IS NOT NULL
+     ORDER BY COALESCE(updatedAt, createdAt) DESC LIMIT 15`
+  )
   const rows = [...active, ...done]
-  const items = loadItems(rows.map((r) => r.id))
+  const items = await loadItems(rows.map((r) => r.id))
   return rows.map((r) => toView(r, items.get(r.id) ?? []))
 }
 
-export function getTodayStats() {
-  const today = `date(createdAt, 'localtime') = date('now', 'localtime') AND status != 'CANCELLED'`
-  const totals = db
-    .prepare(
-      `SELECT COUNT(*) AS orders, COALESCE(SUM(total),0) AS sales, COALESCE(SUM(discount),0) AS discounts,
+export async function getTodayStats() {
+  const d = await db()
+  const today = `date(createdAt, ${SHOP_TIME}) = date('now', ${SHOP_TIME}) AND status != 'CANCELLED'`
+  const totals = await d.get<{ orders: number; sales: number; discounts: number; online: number; unpaid: number }>(
+    `SELECT COUNT(*) AS orders, COALESCE(SUM(total),0) AS sales, COALESCE(SUM(discount),0) AS discounts,
               COALESCE(SUM(CASE WHEN source='ONLINE' THEN 1 ELSE 0 END),0) AS online,
               COALESCE(SUM(CASE WHEN paid=0 THEN total ELSE 0 END),0) AS unpaid
        FROM "Order" WHERE ${today}`
-    )
-    .get() as { orders: number; sales: number; discounts: number; online: number; unpaid: number }
+  )
 
-  const top = db
-    .prepare(
-      `SELECT COALESCE(oi.name, p.name) AS name, SUM(oi.quantity) AS qty,
+  const top = await d.all<{ name: string; qty: number; revenue: number }>(
+    `SELECT COALESCE(oi.name, p.name) AS name, SUM(oi.quantity) AS qty,
               SUM(oi.quantity * COALESCE(oi.unitPrice, p.price)) AS revenue
        FROM OrderItem oi JOIN "Order" o ON o.id = oi.orderId LEFT JOIN Product p ON p.id = oi.productId
-       WHERE date(o.createdAt, 'localtime') = date('now', 'localtime') AND o.status != 'CANCELLED'
+       WHERE date(o.createdAt, ${SHOP_TIME}) = date('now', ${SHOP_TIME}) AND o.status != 'CANCELLED'
        GROUP BY COALESCE(oi.name, p.name) ORDER BY revenue DESC LIMIT 6`
-    )
-    .all() as { name: string; qty: number; revenue: number }[]
+  )
 
-  const hourly = db
-    .prepare(
-      `SELECT CAST(strftime('%H', createdAt, 'localtime') AS INTEGER) AS hour, COUNT(*) AS orders, SUM(total) AS sales
+  const hourly = await d.all<{ hour: number; orders: number; sales: number }>(
+    `SELECT CAST(strftime('%H', createdAt, ${SHOP_TIME}) AS INTEGER) AS hour, COUNT(*) AS orders, SUM(total) AS sales
        FROM "Order" WHERE ${today} GROUP BY hour ORDER BY hour`
-    )
-    .all() as { hour: number; orders: number; sales: number }[]
+  )
 
-  const byPayment = db
-    .prepare(
-      `SELECT paymentMethod AS method, COUNT(*) AS orders, SUM(total) AS sales
+  const byPayment = await d.all<{ method: string; orders: number; sales: number }>(
+    `SELECT paymentMethod AS method, COUNT(*) AS orders, SUM(total) AS sales
        FROM "Order" WHERE ${today} AND paid = 1 GROUP BY paymentMethod ORDER BY sales DESC`
-    )
-    .all() as { method: string; orders: number; sales: number }[]
+  )
 
-  const lowStock = db
-    .prepare(`SELECT id, name, stock FROM Product WHERE stock <= 10 ORDER BY stock ASC LIMIT 8`)
-    .all() as { id: string; name: string; stock: number }[]
+  const lowStock = await d.all<{ id: string; name: string; stock: number }>(
+    `SELECT id, name, stock FROM Product WHERE stock <= 10 ORDER BY stock ASC LIMIT 8`
+  )
 
-  return { ...totals, top, hourly, byPayment, lowStock }
+  const t = totals ?? { orders: 0, sales: 0, discounts: 0, online: 0, unpaid: 0 }
+  return { ...t, top, hourly, byPayment, lowStock }
 }
 
-export type TodayStats = ReturnType<typeof getTodayStats>
+export type TodayStats = Awaited<ReturnType<typeof getTodayStats>>

@@ -5,7 +5,7 @@ import { useActionState, useEffect, useState } from 'react'
 import { staffLogin } from '../../app/actions'
 import { CupIcon } from '../ProductImage'
 
-export default function PinLogin() {
+export default function PinLogin({ demoPin = null }: { demoPin?: string | null }) {
   const [state, action, pending] = useActionState(staffLogin, undefined)
   const [pin, setPin] = useState('')
 
@@ -28,6 +28,16 @@ export default function PinLogin() {
         </span>
         <h1 className="mt-4 font-display text-3xl font-semibold">Brewio POS</h1>
         <p className="mt-1 text-sm text-white/60">Enter the staff PIN to open the register</p>
+        {demoPin && (
+          <div className="mt-5 rounded-2xl bg-white/10 px-4 py-3 text-sm ring-1 ring-white/15">
+            <p className="text-white/70">
+              Portfolio demo · PIN <b className="font-mono tracking-widest text-honey">{demoPin}</b>
+            </p>
+            <button type="button" onClick={() => setPin(demoPin)} className="mt-2 rounded-full bg-honey px-3 py-1 text-xs font-bold text-espresso">
+              Use demo PIN
+            </button>
+          </div>
+        )}
         <input type="hidden" name="pin" value={pin} />
         <div className="mt-8 flex justify-center gap-3" aria-live="polite" aria-label={`${pin.length} digits entered`}>
           {Array.from({ length: Math.max(4, pin.length) }).map((_, i) => (

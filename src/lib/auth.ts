@@ -3,6 +3,15 @@ import crypto from 'crypto'
 
 export const STAFF_COOKIE = 'brewio_staff'
 
+export function isDemo() {
+  return process.env.DEMO_MODE === 'true'
+}
+
+/** The PIN shown on the login screen in demo mode, so portfolio visitors can try the POS. */
+export function demoPin() {
+  return isDemo() ? staffPin() : null
+}
+
 function staffPin() {
   return process.env.STAFF_PIN || '1234'
 }

@@ -3,8 +3,8 @@
 import crypto from 'crypto'
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
-import { db, tx } from '../lib/db'
-import { STAFF_COOKIE, pinMatches, requireStaff, staffToken } from '../lib/auth'
+import { SHOP_TIME, db, tx } from '../lib/db'
+import { STAFF_COOKIE, isDemo, pinMatches, requireStaff, staffToken } from '../lib/auth'
 import { getLoyalty } from '../lib/orders'
 import {
   REDEEM_BEANS,
@@ -46,7 +46,7 @@ function cleanPhone(raw?: string) {
   return digits
 }
 
-function createOrder(opts: {
+async function createOrder(opts: {
   lines: OrderLineInput[]
   customerName: string | null
   phone: string | null
@@ -55,19 +55,18 @@ function createOrder(opts: {
   paymentMethod: PaymentMethod
   paid: boolean
   redeem: boolean
-}): Result<{ id: string; orderNo: number }> {
+}): Promise<Result<{ id: string; orderNo: number }>> {
   const lines = opts.lines.filter((l) => l.quantity > 0)
   if (lines.length === 0) return { ok: false, error: 'Your bag is empty.' }
   if (lines.length > 40) return { ok: false, error: 'Too many items in one order.' }
 
-  return tx(() => {
-    const getProduct = db.prepare('SELECT * FROM Product WHERE id = ?')
+  return tx(async (t) => {
     const needed = new Map<string, number>()
     const priced: { line: OrderLineInput; product: Product; unit: number }[] = []
 
     for (const line of lines) {
       const qty = Math.min(Math.max(Math.floor(line.quantity), 1), 50)
-      const product = getProduct.get(line.productId) as Product | undefined
+      const product = await t.get<Product>('SELECT * FROM Product WHERE id = ?', [line.productId])
       if (!product) return { ok: false as const, error: 'An item in your bag is no longer on the menu.' }
       const drink = isDrink(product.category)
       const size = drink ? (SIZES.some((s) => s.id === line.size) ? line.size : 'Regular') : null
@@ -91,57 +90,55 @@ function createOrder(opts: {
 
     const subtotal = priced.reduce((s, x) => s + x.unit * x.line.quantity, 0)
 
+    const loyalty = opts.phone
+      ? await t.get<{ points: number }>('SELECT points FROM Loyalty WHERE phone = ?', [opts.phone])
+      : undefined
     let discount = 0
     if (opts.redeem) {
-      const loyalty = opts.phone ? getLoyalty(opts.phone) : undefined
       if (!loyalty || loyalty.points < REDEEM_BEANS) return { ok: false as const, error: 'Not enough beans to redeem.' }
       discount = Math.min(REDEEM_VALUE, subtotal)
-      db.prepare('UPDATE Loyalty SET points = points - ? WHERE phone = ?').run(REDEEM_BEANS, opts.phone)
+      await t.run('UPDATE Loyalty SET points = points - ? WHERE phone = ?', [REDEEM_BEANS, opts.phone])
     }
 
     const total = subtotal - discount
     const beans = opts.phone ? beansFor(total) : 0
-    const { n } = db
-      .prepare(
-        `SELECT COALESCE(MAX(orderNo), 0) + 1 AS n FROM "Order"
-         WHERE date(createdAt, 'localtime') = date('now', 'localtime')`
-      )
-      .get() as { n: number }
+    const next = await t.get<{ n: number }>(
+      `SELECT COALESCE(MAX(orderNo), 0) + 1 AS n FROM "Order"
+       WHERE date(createdAt, ${SHOP_TIME}) = date('now', ${SHOP_TIME})`
+    )
+    const n = Number(next?.n ?? 1)
 
     const id = crypto.randomUUID()
     const now = new Date().toISOString()
-    db.prepare(
+    await t.run(
       `INSERT INTO "Order" (id, orderNo, total, subtotal, discount, customerName, customerPhone, status, source,
         paymentMethod, paid, beansEarned, note, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'NEW', ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      id, n, total, subtotal, discount, opts.customerName, opts.phone, opts.source,
-      opts.paymentMethod, opts.paid ? 1 : 0, beans, opts.note, now, now
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'NEW', ?, ?, ?, ?, ?, ?, ?)`,
+      [id, n, total, subtotal, discount, opts.customerName, opts.phone, opts.source,
+        opts.paymentMethod, opts.paid ? 1 : 0, beans, opts.note, now, now]
     )
 
-    const insertItem = db.prepare(
-      `INSERT INTO OrderItem (id, orderId, productId, quantity, size, addons, name, unitPrice, sugar, note)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    const updateStock = db.prepare('UPDATE Product SET stock = stock - ? WHERE id = ?')
     for (const { line, product, unit } of priced) {
-      insertItem.run(
-        crypto.randomUUID(), id, product.id, line.quantity, line.size ?? '', line.addons.join(', ') || null,
-        product.name, unit, line.sugar, line.note || null
+      await t.run(
+        `INSERT INTO OrderItem (id, orderId, productId, quantity, size, addons, name, unitPrice, sugar, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [crypto.randomUUID(), id, product.id, line.quantity, line.size ?? '', line.addons.join(', ') || null,
+          product.name, unit, line.sugar, line.note || null]
       )
     }
-    for (const [pid, qty] of needed) updateStock.run(qty, pid)
+    for (const [pid, qty] of needed) {
+      await t.run('UPDATE Product SET stock = stock - ? WHERE id = ?', [qty, pid])
+    }
 
     if (opts.phone && beans > 0) {
-      const existing = getLoyalty(opts.phone)
-      if (existing) {
-        db.prepare('UPDATE Loyalty SET points = points + ?, name = COALESCE(?, name) WHERE phone = ?').run(
-          beans, opts.customerName, opts.phone
-        )
+      if (loyalty) {
+        await t.run('UPDATE Loyalty SET points = points + ?, name = COALESCE(?, name) WHERE phone = ?', [
+          beans, opts.customerName, opts.phone,
+        ])
       } else {
-        db.prepare('INSERT INTO Loyalty (id, phone, name, points) VALUES (?, ?, ?, ?)').run(
-          crypto.randomUUID(), opts.phone, opts.customerName ?? 'Brewio Friend', beans
-        )
+        await t.run('INSERT INTO Loyalty (id, phone, name, points) VALUES (?, ?, ?, ?)', [
+          crypto.randomUUID(), opts.phone, opts.customerName ?? 'Brewio Friend', beans,
+        ])
       }
     }
 
@@ -156,7 +153,7 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<Result<{
   const phone = cleanPhone(input.customerPhone)
   if (phone && (phone.length < 10 || phone.length > 13)) return { ok: false, error: 'That mobile number looks incomplete.' }
   try {
-    const res = createOrder({
+    const res = await createOrder({
       lines: input.lines,
       customerName: name,
       phone,
@@ -185,7 +182,7 @@ export async function placeWalkInOrder(input: {
   await requireStaff()
   if (!['CASH', 'GCASH', 'CARD'].includes(input.paymentMethod)) return { ok: false, error: 'Pick a payment method.' }
   try {
-    const res = createOrder({
+    const res = await createOrder({
       lines: input.lines,
       customerName: (input.customerName ?? '').trim().slice(0, 40) || null,
       phone: cleanPhone(input.customerPhone),
@@ -217,36 +214,32 @@ export async function updateOrderStatus(
   payment?: Exclude<PaymentMethod, 'COUNTER'>
 ): Promise<Result> {
   await requireStaff()
-  return tx(() => {
-    const order = db.prepare('SELECT status, paid FROM "Order" WHERE id = ?').get(id) as
-      | { status: OrderStatus; paid: number }
-      | undefined
+  return tx(async (t) => {
+    const order = await t.get<{ status: OrderStatus; paid: number; customerPhone: string | null; beansEarned: number }>(
+      'SELECT status, paid, customerPhone, beansEarned FROM "Order" WHERE id = ?',
+      [id]
+    )
     if (!order) return { ok: false as const, error: 'Order not found.' }
     if (!NEXT_ALLOWED[order.status]?.includes(status)) {
       return { ok: false as const, error: `Order is already ${order.status.toLowerCase()}.` }
     }
     const now = new Date().toISOString()
     if (status === 'CLAIMED' && !order.paid) {
-      db.prepare('UPDATE "Order" SET status = ?, paid = 1, paymentMethod = ?, updatedAt = ? WHERE id = ?').run(
-        status, payment ?? 'CASH', now, id
-      )
+      await t.run('UPDATE "Order" SET status = ?, paid = 1, paymentMethod = ?, updatedAt = ? WHERE id = ?', [
+        status, payment ?? 'CASH', now, id,
+      ])
     } else {
-      db.prepare('UPDATE "Order" SET status = ?, updatedAt = ? WHERE id = ?').run(status, now, id)
+      await t.run('UPDATE "Order" SET status = ?, updatedAt = ? WHERE id = ?', [status, now, id])
     }
     if (status === 'CANCELLED') {
       // Put the stock back and undo any loyalty earned.
-      const items = db.prepare('SELECT productId, quantity FROM OrderItem WHERE orderId = ?').all(id) as {
-        productId: string
-        quantity: number
-      }[]
-      const restock = db.prepare('UPDATE Product SET stock = stock + ? WHERE id = ?')
-      for (const i of items) restock.run(i.quantity, i.productId)
-      const o = db.prepare('SELECT customerPhone, beansEarned FROM "Order" WHERE id = ?').get(id) as {
-        customerPhone: string | null
-        beansEarned: number
-      }
-      if (o.customerPhone && o.beansEarned) {
-        db.prepare('UPDATE Loyalty SET points = MAX(points - ?, 0) WHERE phone = ?').run(o.beansEarned, o.customerPhone)
+      const items = await t.all<{ productId: string; quantity: number }>(
+        'SELECT productId, quantity FROM OrderItem WHERE orderId = ?',
+        [id]
+      )
+      for (const i of items) await t.run('UPDATE Product SET stock = stock + ? WHERE id = ?', [i.quantity, i.productId])
+      if (order.customerPhone && order.beansEarned) {
+        await t.run('UPDATE Loyalty SET points = MAX(points - ?, 0) WHERE phone = ?', [order.beansEarned, order.customerPhone])
       }
     }
     return { ok: true as const }
@@ -257,14 +250,28 @@ export async function lookupLoyalty(phone: string) {
   await requireStaff()
   const p = cleanPhone(phone)
   if (!p) return null
-  const row = getLoyalty(p)
+  const row = await getLoyalty(p)
   return row ? { name: row.name, points: row.points } : null
 }
 
 export async function setStock(productId: string, stock: number): Promise<Result> {
   await requireStaff()
   const value = Math.max(0, Math.min(9999, Math.floor(stock)))
-  db.prepare('UPDATE Product SET stock = ? WHERE id = ?').run(value, productId)
+  await (await db()).run('UPDATE Product SET stock = ? WHERE id = ?', [value, productId])
+  revalidatePath('/')
+  return { ok: true }
+}
+
+/** Demo only: wipe orders and loyalty and restock everything, so portfolio visitors start fresh. */
+export async function resetDemo(): Promise<Result> {
+  await requireStaff()
+  if (!isDemo()) return { ok: false, error: 'Reset is only available in demo mode.' }
+  await tx(async (t) => {
+    await t.run('DELETE FROM OrderItem')
+    await t.run('DELETE FROM "Order"')
+    await t.run('DELETE FROM Loyalty')
+    await t.run('UPDATE Product SET stock = 50')
+  })
   revalidatePath('/')
   return { ok: true }
 }
