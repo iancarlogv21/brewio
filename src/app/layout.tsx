@@ -10,6 +10,14 @@ export const metadata: Metadata = {
   description:
     'Handcrafted coffee, frappes, cakes and all-day rice meals. Order from your phone and pick up at the Brewio counter.',
   applicationName: 'Brewio',
+  // Static files in public/ (not app/ metadata routes) so Vercel can pick up the logo for the dashboard.
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: '48x48' },
+      { url: '/icon.svg', type: 'image/svg+xml' },
+    ],
+    apple: { url: '/apple-touch-icon.png', sizes: '180x180' },
+  },
   appleWebApp: { capable: true, title: 'Brewio', statusBarStyle: 'black-translucent' },
 }
 
